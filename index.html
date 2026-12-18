@@ -1,498 +1,601 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>YTU Robot Evaluator · Module D</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
-  <link rel="stylesheet" href="./css/styles.css" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="mobile-web-app-capable" content="yes">
+<title>CDTP Robot Evaluator</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow-x:hidden;font-family:'Segoe UI',system-ui,sans-serif;background:#1a1a2e;color:#e0e0e0;-webkit-tap-highlight-color:transparent}
+button,select,input{font-family:inherit;font-size:inherit}
 
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+:root{
+  --bg:#1a1a2e;--card:#16213e;--accent:#0f3460;--green:#00c851;--red:#ff4444;
+  --yellow:#ffbb33;--blue:#33b5e5;--text:#e0e0e0;--muted:#8899aa;--radius:12px;
+}
 
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              400: '#60a5fa',
-              500: '#2563eb',
-              600: '#1d4ed8',
-              950: '#172554'
-            },
-            medical: {
-              400: '#38bdf8',
-              500: '#0ea5e9'
-            }
-          }
-        }
-      }
-    };
-  </script>
+/* ── Layout ── */
+.app{display:flex;flex-direction:column;height:100dvh;max-width:480px;margin:0 auto}
+
+/* ── Header ── */
+.header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--card);border-bottom:1px solid #ffffff10}
+.header h1{font-size:clamp(13px,3.8vw,17px);font-weight:700;letter-spacing:.5px}
+.header-right{display:flex;align-items:center;gap:10px}
+.status-dots{display:flex;gap:6px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);transition:background .3s;flex-shrink:0}
+.dot.ok{background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot.warn{background:var(--yellow);animation:pulse 1s infinite}
+.dot.err{background:var(--red)}
+.dot-label{font-size:9px;color:var(--muted);text-align:center;line-height:1}
+.timer{font-size:clamp(16px,5vw,22px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── BLE Connect Bar ── */
+.ble-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#0d1b2a;font-size:13px}
+.ble-bar .ble-status{flex:1}
+.ble-bar button{padding:6px 14px;border:none;border-radius:8px;font-weight:600;font-size:13px;cursor:pointer;color:#fff}
+.btn-ble-connect{background:var(--blue)}
+.btn-ble-connect:disabled{opacity:.4;cursor:not-allowed}
+.btn-ble-disconnect{background:var(--red)}
+
+/* ── Camera ── */
+.camera-wrap{position:relative;flex:1 1 auto;min-height:0;background:#000;overflow:hidden}
+.camera-wrap video{width:100%;height:100%;object-fit:cover}
+.cam-overlay{position:absolute;bottom:0;left:0;right:0;padding:8px 12px;background:linear-gradient(transparent,rgba(0,0,0,.78));display:flex;gap:10px;flex-wrap:wrap;font-size:clamp(11px,3vw,14px)}
+.cam-overlay .tag{background:rgba(255,255,255,.12);padding:3px 8px;border-radius:6px;white-space:nowrap}
+
+/* ── Telemetry ── */
+.telemetry{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px}
+.telem-card{background:var(--card);border-radius:var(--radius);padding:10px 12px;text-align:center}
+.telem-card .label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.telem-card .value{font-size:clamp(18px,5vw,26px);font-weight:700}
+.tilt-bar{width:60%;height:4px;background:#333;border-radius:2px;margin:6px auto 0;position:relative;overflow:hidden}
+.tilt-bar .fill{position:absolute;top:0;height:100%;background:var(--green);border-radius:2px;transition:left .2s,width .2s}
+
+.conn-warn{display:none;padding:6px 12px;background:var(--yellow);color:#000;font-weight:600;text-align:center;font-size:13px;animation:fadeIn .3s}
+.conn-warn.show{display:block}
+
+/* ── Controls ── */
+.controls{padding:8px 12px;display:flex;flex-direction:column;gap:8px;background:var(--card);border-top:1px solid #ffffff10}
+.controls select{width:100%;padding:10px;border:1px solid #ffffff20;border-radius:var(--radius);background:#0d1b2a;color:var(--text);font-size:15px;appearance:none}
+.med-check{display:none;align-items:center;gap:8px;font-size:14px;padding:2px 0}
+.med-check.show{display:flex}
+.med-check input{width:18px;height:18px;accent-color:var(--green)}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{padding:12px;border:none;border-radius:var(--radius);font-size:15px;font-weight:700;cursor:pointer;transition:opacity .2s,transform .1s}
+.btn:active{transform:scale(.96)}
+.btn:disabled{opacity:.35;cursor:not-allowed;transform:none}
+.btn-start{background:var(--green);color:#fff}
+.btn-stop{background:var(--red);color:#fff}
+
+/* ── Result ── */
+.result-banner{display:none;padding:12px 16px;text-align:center;font-weight:700;font-size:16px;animation:fadeIn .4s}
+.result-banner.show{display:block}
+.result-banner.pass{background:#00c85122;color:var(--green);border:1px solid var(--green)}
+.result-banner.fail{background:#ff444422;color:var(--red);border:1px solid var(--red)}
+.result-banner .detail{font-weight:400;font-size:13px;color:var(--muted);margin-top:4px}
+
+/* ── Reports ── */
+.reports-toggle{padding:10px;text-align:center;background:var(--accent);cursor:pointer;font-weight:600;font-size:14px;border:none;color:var(--text);width:100%}
+.reports-panel{display:none;flex-direction:column;position:fixed;inset:0;z-index:100;background:var(--bg);overflow-y:auto;animation:fadeIn .3s}
+.reports-panel.open{display:flex}
+.reports-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);position:sticky;top:0;z-index:1}
+.reports-header h2{font-size:18px}
+.reports-close{background:none;border:none;color:var(--text);font-size:24px;cursor:pointer;padding:4px 8px}
+.report-list{padding:8px 12px;display:flex;flex-direction:column;gap:8px}
+.report-item{background:var(--card);border-radius:var(--radius);padding:12px;cursor:pointer}
+.report-item .ri-top{display:flex;justify-content:space-between;align-items:center}
+.report-item .ri-task{font-weight:600}
+.report-item .ri-result{font-weight:700;padding:2px 8px;border-radius:6px;font-size:12px}
+.report-item .ri-result.pass{background:#00c85122;color:var(--green)}
+.report-item .ri-result.fail{background:#ff444422;color:var(--red)}
+.report-item .ri-meta{font-size:12px;color:var(--muted);margin-top:4px}
+.report-item .ri-detail{display:none;margin-top:8px;font-size:13px;border-top:1px solid #ffffff10;padding-top:8px}
+.report-item.expanded .ri-detail{display:block}
+.report-item .ri-detail a{color:var(--green)}
+.no-reports{text-align:center;color:var(--muted);padding:40px 0;font-size:14px}
+
+/* ── Unsupported banner ── */
+.unsupported{display:none;padding:16px;background:var(--red);color:#fff;text-align:center;font-weight:600;font-size:14px}
+.unsupported.show{display:block}
+</style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
+<body>
+<div class="app">
 
-  <!-- Clean Single-Row Top Bar -->
-  <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40 px-4 py-2.5">
-    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
-      <!-- Brand + 3-Tab Switcher -->
-      <div class="flex items-center gap-4 min-w-0">
-        <div class="flex items-center gap-2.5 shrink-0">
-          <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-brand-600 to-medical-500 flex items-center justify-center shadow-md shadow-brand-500/20">
-            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
-            </svg>
-          </div>
-          <div class="hidden sm:block">
-            <div class="flex items-center gap-1.5">
-              <span class="font-bold text-sm text-white">YTU Robot Evaluator</span>
-              <span id="pwa-offline-badge" class="hidden px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-400">PWA</span>
-            </div>
-          </div>
-        </div>
+  <!-- Unsupported browser banner -->
+  <div class="unsupported" id="unsupported">
+    ⚠️ Web Bluetooth is not supported in this browser.<br>
+    Please open this page in <b>Google Chrome on Android</b>.
+  </div>
 
-        <!-- Minimal 3-Tab Nav -->
-        <nav class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-          <button data-tab="tab-dashboard" class="tab-btn px-3 py-1 rounded-lg text-xs font-semibold transition-all bg-brand-600 text-white">Arena</button>
-          <button data-tab="tab-reports" class="tab-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all">Reports</button>
-          <button data-tab="tab-settings" class="tab-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all">Setup &amp; Tags</button>
-        </nav>
-      </div>
-
-      <!-- Compact Live Status + Quick Actions -->
-      <div class="flex items-center gap-2 shrink-0">
-        <div id="heartbeat-pill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-slate-800 text-slate-400 border border-slate-700/60" title="1 Hz Telemetry Watchdog (>2.0s triggers alert)">
-          <span id="heartbeat-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-          <span id="heartbeat-text" class="hidden md:inline">1 Hz Link: Offline</span>
-        </div>
-
-        <div class="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-slate-800 text-slate-300 border border-slate-700/60">
-          <span class="text-emerald-400">⚡</span>
-          <span id="battery-status-nav">--%</span>
-        </div>
-
-        <button id="btn-quick-ble" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-600/20 hover:bg-brand-600/35 text-brand-400 border border-brand-500/40 transition-colors">
-          Pair BLE
-        </button>
-
-        <button id="toggle-sim-mode-btn" class="text-xs px-2.5 py-1 rounded-lg font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition-all">
-          <span id="sim-mode-label">Sim: ON</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 space-y-4">
-
-    <!-- ========================================== -->
-    <!-- TAB 1: ARENA (PRIMARY WORKSPACE)           -->
-    <!-- ========================================== -->
-    <div id="tab-dashboard" class="tab-content space-y-4">
-
-      <!-- Direct Task Selector + Timer + Start/Stop Bar -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <!-- Segmented Task Pills -->
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button data-select-task="A" class="task-card px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-950 text-slate-300 hover:text-white transition-all">
-              A · Balance (30s)
-            </button>
-            <button data-select-task="B" class="task-card px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-950 text-slate-300 hover:text-white transition-all">
-              B · Guidance (0.8–1.2m)
-            </button>
-            <button data-select-task="C" class="task-card px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-950 text-slate-300 hover:text-white transition-all">
-              C · Auto Charge (&le;5s)
-            </button>
-            <button data-select-task="E" class="task-card px-3 py-1.5 rounded-lg text-xs font-semibold border border-brand-500 bg-brand-600/20 text-white transition-all">
-              E · Full Delivery
-            </button>
-          </div>
-          <p id="current-task-title" class="text-xs text-slate-400 pl-0.5">
-            Wait balanced (~5 s), move ~1 m with aspirin box, dock &amp; start charging within 5 s.
-          </p>
-        </div>
-
-        <!-- Readouts + Start/Stop Button -->
-        <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-          <div class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-center min-w-[90px]">
-            <span class="text-[10px] text-slate-500 uppercase block">Time</span>
-            <span id="live-timer-display" class="font-mono text-lg sm:text-xl font-bold text-white">00:00.0</span>
-          </div>
-
-          <div class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-center min-w-[90px]">
-            <span class="text-[10px] text-slate-500 uppercase block">Distance</span>
-            <span id="live-distance-display" class="font-mono text-lg sm:text-xl font-bold text-brand-400">0.00 m</span>
-          </div>
-
-          <button id="btn-start-test" class="px-5 py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white shadow-lg shadow-emerald-600/25 transition-all shrink-0">
-            <span id="btn-start-test-text">Start Test</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Main Grid: Camera/Arena (2 cols) + 2 Clean Telemetry Cards (1 col) -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-        <!-- Camera & Arena Canvas Card -->
-        <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
-          <!-- Compact Toolbar -->
-          <div class="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2">
-              <span id="vision-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-              <span id="vision-source-label" class="font-medium text-slate-200">Simulator</span>
-              <span id="vision-fps-badge" class="font-mono text-[10px] text-slate-400">0 FPS</span>
-              <span id="rec-indicator" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/20 text-rose-400 font-mono text-[10px] font-bold">
-                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
-                <span>REC</span>
-              </span>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-1.5">
-              <div class="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5">
-                <button id="mode-btn-aruco" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-brand-600 text-white">ArUco</button>
-                <button id="mode-btn-color" class="px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-white">Color</button>
-              </div>
-              <button id="camera-select-btn" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-medium transition-colors">
-                <span id="camera-btn-label">Start Camera</span>
-              </button>
-              <button id="btn-flip-camera" class="hidden px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Flip</button>
-              <button id="btn-calibrate-floor" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300" title="Tap 4 floor corners for metric homography">4-Pt Calib</button>
-              <button id="reset-arena-btn" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Reset</button>
-            </div>
-          </div>
-
-          <!-- Interactive Guidance Banner -->
-          <div id="interactive-mode-banner" class="hidden px-3.5 py-2 bg-brand-950/90 border-b border-brand-500/40 flex items-center justify-between gap-2 text-xs text-brand-200">
-            <span id="interactive-mode-text" class="font-medium">Tap corner 1 of 4...</span>
-            <button id="btn-cancel-interactive" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]">Cancel</button>
-          </div>
-
-          <!-- Canvas Area -->
-          <div class="relative bg-black aspect-[16/10] sm:aspect-[16/9] w-full flex items-center justify-center overflow-hidden">
-            <video id="webcam-video" autoplay playsinline muted class="hidden"></video>
-            <canvas id="vision-proc-canvas" width="360" height="202" class="hidden"></canvas>
-            <canvas id="arena-canvas" class="w-full h-full object-contain block cursor-crosshair touch-none"></canvas>
-
-            <!-- Minimal Corner Overlays -->
-            <div class="absolute top-2.5 left-2.5 pointer-events-none bg-slate-950/80 backdrop-blur-md border border-slate-700/70 px-2.5 py-1 rounded-lg text-[11px] flex items-center gap-2">
-              <span id="hud-motion-state" class="font-bold text-amber-400 uppercase">STATIC BALANCE</span>
-              <span class="text-slate-600">·</span>
-              <span id="hud-direction-state" class="font-mono text-emerald-400">STATIONARY (0°)</span>
-            </div>
-
-            <div class="absolute top-2.5 right-2.5 pointer-events-none">
-              <div id="cargo-status-pill" class="bg-emerald-950/80 backdrop-blur-md border border-emerald-500/40 text-emerald-300 px-2.5 py-1 rounded-lg text-[11px] font-semibold">
-                <span id="cargo-status-text">Aspirin Box: SECURE</span>
-              </div>
-            </div>
-
-            <div id="docking-hud-banner" class="absolute bottom-2.5 inset-x-2.5 pointer-events-none transition-all opacity-0">
-              <div class="bg-slate-950/90 backdrop-blur-md border border-cyan-500/50 text-cyan-300 px-3 py-1.5 rounded-xl flex items-center justify-between text-xs">
-                <span class="font-semibold">30 cm Docking Zone</span>
-                <span id="docking-distance-text" class="font-mono font-bold text-white">0 cm</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Live Camera Sub-bar (shown only when camera active) -->
-          <div id="camera-tracking-panel" class="hidden px-3 py-2 bg-slate-950 border-t border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
-            <div id="aruco-info-controls" class="flex flex-wrap items-center gap-2">
-              <span class="font-mono text-[11px] text-slate-400">Tags: <span class="text-emerald-400">#0 Robot</span> · <span class="text-rose-400">#1 Box</span> · <span class="text-cyan-400">#2 Dock</span></span>
-              <button id="btn-place-dock-aruco" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300">Set Dock</button>
-              <button id="btn-open-print-tags" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Print Tags</button>
-            </div>
-
-            <div id="color-picker-controls" class="hidden flex flex-wrap items-center gap-1.5">
-              <button id="btn-pick-robot-color" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1.5">
-                <span id="swatch-robot-color" class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                <span>Robot Color</span>
-              </button>
-              <button id="btn-pick-box-color" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1.5">
-                <span id="swatch-box-color" class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
-                <span>Box Color</span>
-              </button>
-              <button id="btn-place-dock" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300">Set Dock</button>
-            </div>
-
-            <span id="tracker-lock-status" class="font-mono text-[11px] text-amber-400">Searching...</span>
-          </div>
-
-          <!-- Compact Simulator Sub-bar -->
-          <div id="sim-controls-panel" class="px-3 py-2 bg-slate-950 border-t border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
-            <span class="text-slate-500 text-[11px]">Drag robot or test glove commands:</span>
-            <div class="flex flex-wrap items-center gap-1">
-              <button id="sim-cmd-fwd" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white font-mono text-[11px]">▲ FWD</button>
-              <button id="sim-cmd-left" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white font-mono text-[11px]">◀ L</button>
-              <button id="sim-cmd-right" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white font-mono text-[11px]">▶ R</button>
-              <button id="sim-cmd-back" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white font-mono text-[11px]">▼ BACK</button>
-              <button id="sim-cmd-stop" class="px-2 py-1 rounded bg-rose-900/50 hover:bg-rose-800 text-rose-200 font-mono text-[11px]">■ STOP</button>
-              <button id="sim-cmd-chg" class="px-2 py-1 rounded bg-cyan-900/50 hover:bg-cyan-800 text-cyan-200 font-mono text-[11px]">⚡ CHG</button>
-              <button id="sim-cmd-drop-box" class="px-2 py-1 rounded bg-amber-900/40 hover:bg-amber-800 text-amber-300 font-mono text-[11px]">Drop Box</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right Column: 2 Clean Telemetry Cards -->
-        <div class="space-y-4 flex flex-col">
-          <!-- Card 1: Tilt Gauge + 30s History Chart Combined -->
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col justify-between space-y-3">
-            <div>
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Balance Tilt</span>
-                <span id="tilt-stability-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Stable (0.8°)</span>
-              </div>
-              <div class="flex items-baseline justify-between mb-2">
-                <span id="telemetry-tilt-value" class="font-mono text-3xl font-extrabold text-white">+0.8°</span>
-                <span class="text-[11px] text-slate-500 font-mono">Limit ±10°</span>
-              </div>
-              <div class="h-8 bg-slate-950 rounded-lg relative overflow-hidden border border-slate-800 flex items-center">
-                <div class="absolute inset-y-0 w-0.5 bg-slate-700 left-1/2 -translate-x-1/2"></div>
-                <div class="absolute inset-y-0 bg-emerald-500/10 border-x border-emerald-500/25 left-[27.5%] right-[27.5%]"></div>
-                <div id="pitch-gauge-bar" class="absolute top-1 bottom-1 w-2 bg-gradient-to-r from-brand-500 to-medical-500 rounded-full left-1/2 -translate-x-1/2"></div>
-              </div>
-            </div>
-
-            <div class="relative h-32 pt-1">
-              <canvas id="tilt-history-chart"></canvas>
-            </div>
-          </div>
-
-          <!-- Card 2: Charging & Docking Verification -->
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Docking &amp; Power</span>
-              <span id="charging-stat-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">DISCONNECTED</span>
-            </div>
-
-            <div class="grid grid-cols-2 gap-2.5">
-              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <span class="text-[10px] text-slate-500 block">CHG HW Pin</span>
-                <span id="telemetry-hw-stat" class="font-mono text-xs font-bold text-slate-300">LOW (0V)</span>
-              </div>
-              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <span class="text-[10px] text-slate-500 block">Battery</span>
-                <span id="telemetry-batt-voltage" class="font-mono text-xs font-bold text-emerald-400">11.84 V (82%)</span>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between text-[11px] bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800">
-              <span>Cam: <strong id="chg-sig-cam" class="font-mono text-slate-400">OUTSIDE</strong></span>
-              <span>Tilt: <strong id="chg-sig-tilt" class="font-mono text-slate-300">ACTIVE</strong></span>
-            </div>
-
-            <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-800">
-              <span class="text-slate-400">Charge Start Timer</span>
-              <span id="docking-timer-verification" class="font-mono text-slate-300">&lt;= 5.0 s</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- TAB 2: REPORTS, RUBRIC & SHA-256 SEAL      -->
-    <!-- ========================================== -->
-    <div id="tab-reports" class="tab-content hidden space-y-4">
-      <!-- Compact 4-Module Rubric Strip -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 class="text-sm font-bold text-white">YTU EEF Binary Rubric (Pass = 5 / Fail = 0)</h3>
-          <span id="rubric-total-score" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-amber-400">Evaluated Score: 0/20 Subtest</span>
-        </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-            <div><div class="font-semibold text-white">Mod A · Balance</div><div class="text-[11px] text-slate-500">30s · ±10°</div></div>
-            <span id="rubric-stat-a" class="font-mono text-right text-slate-400 font-bold">READY</span>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-            <div><div class="font-semibold text-white">Mod B · Guidance</div><div class="text-[11px] text-slate-500">0.8–1.2 m</div></div>
-            <span id="rubric-stat-b" class="font-mono text-right text-slate-400 font-bold">READY</span>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-            <div><div class="font-semibold text-white">Mod C · Charge</div><div class="text-[11px] text-slate-500">Dock &le; 5 s</div></div>
-            <span id="rubric-stat-c" class="font-mono text-right text-slate-400 font-bold">READY</span>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-            <div><div class="font-semibold text-white">Mod E · Delivery</div><div class="text-[11px] text-slate-500">Full + Box OK</div></div>
-            <span id="rubric-stat-e" class="font-mono text-right text-slate-400 font-bold">READY</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Seal + Immutable Runs -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-4">
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-white">SHA-256 Tamper-Proof Seal</span>
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-brand-500/20 text-brand-400">Web Crypto</span>
-            </div>
-            <div class="flex justify-center p-2.5 bg-white rounded-xl w-32 h-32 mx-auto">
-              <div id="report-qrcode" class="w-full h-full flex items-center justify-center"></div>
-            </div>
-            <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-              <span id="sha256-hash-display" class="font-mono text-[10px] text-brand-400 break-all select-all">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</span>
-            </div>
-          </div>
-
-          <div class="space-y-2">
-            <button id="btn-export-pdf" class="w-full py-2.5 px-4 rounded-xl font-semibold text-xs bg-brand-600 hover:bg-brand-500 text-white transition-all">
-              Download Jury PDF (with QR)
-            </button>
-            <button id="btn-export-json" class="w-full py-2 px-4 rounded-xl font-medium text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all">
-              Export JSON Audit Log
-            </button>
-          </div>
-        </div>
-
-        <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-white">Recorded Runs &amp; Videos</h3>
-            <span class="text-xs text-slate-500 font-mono" id="history-count">0 Records</span>
-          </div>
-          <div id="test-history-list" class="space-y-2.5 flex-1 overflow-y-auto max-h-[440px]"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- TAB 3: SETUP, BLE & ARUCO TAGS             -->
-    <!-- ========================================== -->
-    <div id="tab-settings" class="tab-content hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-      <!-- Left: Wireless Connection & 1Hz Log -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-white">Wireless Robot Link (ESP32)</h3>
-          <span class="text-[11px] font-mono text-slate-400">Nordic UART BLE / WS</span>
-        </div>
-
-        <div class="flex flex-col sm:flex-row gap-2">
-          <button id="btn-web-ble-connect" class="flex-1 py-2 px-3 rounded-xl font-semibold text-xs bg-brand-600 hover:bg-brand-500 text-white transition-all">
-            Pair Web Bluetooth
-          </button>
-          <div class="flex flex-1 gap-1.5">
-            <input id="ws-url-input" type="text" value="ws://192.168.4.1:81" class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-mono text-slate-200" />
-            <button id="btn-ws-connect" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white">WS</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2 text-xs font-mono">
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <span class="text-[10px] text-slate-500 block">Packets</span>
-            <span id="stat-pkt-count" class="text-white font-bold">0</span>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <span class="text-[10px] text-slate-500 block">Latency</span>
-            <span id="stat-latency" class="text-emerald-400 font-bold">12 ms</span>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <span class="text-[10px] text-slate-500 block">Max Gap</span>
-            <span id="stat-max-gap" class="text-emerald-400 font-bold">0.00 s</span>
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-400">Live 1 Hz Packet Stream</span>
-            <button id="clear-log-btn" class="text-[11px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800">Clear</button>
-          </div>
-          <div id="raw-telemetry-log" class="bg-slate-950 rounded-xl p-2.5 border border-slate-800 font-mono text-[11px] text-emerald-400/90 overflow-y-auto h-52 space-y-1">
-            <div class="text-slate-500">// Waiting for 1 Hz telemetry packets...</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right: Arena Calibration & Printable ArUco Tags -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-white">Arena Calibration &amp; ArUco Tags</h3>
-          <button id="btn-open-print-tags-calib" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs">
-            Print ArUco Tags
-          </button>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2.5 text-xs">
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-            <label class="text-[11px] text-slate-400 block">Width (m)</label>
-            <input id="calib-width" type="number" step="0.1" value="1.50" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-white" />
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-            <label class="text-[11px] text-slate-400 block">Depth (m)</label>
-            <input id="calib-depth" type="number" step="0.1" value="1.50" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-white" />
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-            <label class="text-[11px] text-slate-400 block">Dock Radius (m)</label>
-            <input id="calib-dock-radius" type="number" step="0.05" value="0.30" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-white" />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-            <label class="text-[11px] text-slate-400 block">Vision Tracker Mode</label>
-            <select id="calib-tracking-mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white">
-              <option value="aruco">ArUco 4x4 Tags (Recommended)</option>
-              <option value="color">HSV Color Markers</option>
-            </select>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-            <div class="flex justify-between text-[11px]">
-              <span class="text-slate-400">HSV Hue Tolerance</span>
-              <span id="hue-tol-value" class="font-mono text-brand-400">22°</span>
-            </div>
-            <input id="calib-hue-tol" type="range" min="10" max="45" value="22" class="w-full accent-brand-500" />
-          </div>
-        </div>
-
-        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
-          <span>Auto-Record Video (.webm) on Start Test</span>
-          <input id="toggle-auto-record" type="checkbox" checked class="w-4 h-4 accent-brand-500" />
-        </div>
-
-        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 space-y-1">
-          <div class="text-slate-300 font-sans font-semibold">ESP32 1 Hz BLE JSON Format</div>
-          <div class="break-all text-cyan-300">{"seq":1,"tilt_deg":1.2,"charging_hardware_stat":0,"battery_voltage_mv":11840,"battery_pct":85,"motion_state":"STATIC_BALANCE"}</div>
-        </div>
-
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <button id="btn-reset-homography" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
-            Reset Homography
-          </button>
-          <button id="save-calib-btn" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs">
-            Save Calibration
-          </button>
-        </div>
-      </div>
-    </div>
-
-  </main>
-
-  <!-- Printable ArUco 4x4 Sheet Modal -->
-  <div id="aruco-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div id="aruco-print-sheet" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+  <!-- Header -->
+  <div class="header">
+    <h1>🤖 CDTP Evaluator</h1>
+    <div class="header-right">
+      <div class="status-dots">
         <div>
-          <h3 class="text-base font-bold text-white">Printable ArUco 4x4 Markers</h3>
-          <p class="text-xs text-slate-400">Print on matte white paper with the white border intact. Place #0 on Robot (▲ forward), #1 on Aspirin Box.</p>
+          <div class="dot" id="dotBle" title="BLE"></div>
+          <div class="dot-label">BLE</div>
         </div>
-        <div class="flex items-center gap-2">
-          <button id="btn-print-aruco-now" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs">Print Sheet</button>
-          <button id="btn-close-aruco-modal" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">Close</button>
+        <div>
+          <div class="dot" id="dotWs" title="Server"></div>
+          <div class="dot-label">SRV</div>
         </div>
       </div>
-      <div id="aruco-print-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-4"></div>
+      <div class="timer" id="timer">00:00</div>
     </div>
   </div>
 
-  <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+  <!-- BLE Connect Bar -->
+  <div class="ble-bar">
+    <span class="ble-status" id="bleStatus">🔵 Not connected</span>
+    <button class="btn-ble-connect" id="btnBleConnect" onclick="connectBLE()">Connect Robot</button>
+    <button class="btn-ble-disconnect" id="btnBleDisconnect" onclick="disconnectBLE()" style="display:none">Disconnect</button>
+  </div>
 
-  <script type="module" src="./js/app.js"></script>
+  <!-- Camera -->
+  <div class="camera-wrap">
+    <video id="cameraFeed" autoplay playsinline muted></video>
+    <div class="cam-overlay">
+      <span class="tag" id="tagDist">Dist: —</span>
+      <span class="tag" id="tagState">State: —</span>
+      <span class="tag" id="tagDir">Dir: —</span>
+    </div>
+  </div>
+
+  <!-- Telemetry -->
+  <div class="telemetry">
+    <div class="telem-card">
+      <div class="label">Tilt Angle</div>
+      <div class="value" id="tiltVal">0.0°</div>
+      <div class="tilt-bar"><div class="fill" id="tiltFill" style="left:50%;width:2px"></div></div>
+    </div>
+    <div class="telem-card">
+      <div class="label">Charging</div>
+      <div class="value" id="chargeVal">🔌 No</div>
+    </div>
+  </div>
+  <div class="conn-warn" id="connWarn">⚠️ ESP32 Data Lost (&gt;2s)</div>
+
+  <!-- Result Banner -->
+  <div class="result-banner" id="resultBanner">
+    <div class="msg"></div>
+    <div class="detail"></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <select id="taskSelect">
+      <option>Static Balance</option>
+      <option>Robot Guidance</option>
+      <option>Charging</option>
+      <option>Integrated Task</option>
+    </select>
+    <label class="med-check" id="medCheck">
+      <input type="checkbox" id="medBox" checked>
+      Medication box did not fall
+    </label>
+    <div class="btn-row">
+      <button class="btn btn-start" id="btnStart" onclick="startTest()">▶ Start Test</button>
+      <button class="btn btn-stop" id="btnStop" onclick="endTest()" disabled>⏹ End Test</button>
+    </div>
+  </div>
+
+  <button class="reports-toggle" onclick="openReports()">📊 Reports</button>
+</div>
+
+<!-- Reports Panel -->
+<div class="reports-panel" id="reportsPanel">
+  <div class="reports-header">
+    <h2>📊 Test Reports</h2>
+    <button class="reports-close" onclick="closeReports()">✕</button>
+  </div>
+  <div class="report-list" id="reportList"></div>
+</div>
+
+<canvas id="captureCanvas" width="640" height="480" style="display:none"></canvas>
+
+<script>
+/* ══════════════════════════════════════════════
+   Constants — match these to your ESP32 sketch
+   ══════════════════════════════════════════════ */
+const BLE_SERVICE_UUID        = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+const BLE_CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+/* ══════════════════════════════════════════════
+   State
+   ══════════════════════════════════════════════ */
+let ws = null;
+let bleDevice = null;
+let bleCharacteristic = null;
+let testId = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let frameInterval = null;
+let timerInterval = null;
+let startTime = null;
+let cameraStream = null;
+let lastBleTelemetry = 0;   // timestamp of last BLE notification
+
+const $ = (s) => document.getElementById(s);
+
+/* ══════════════════════════════════════════════
+   Browser compatibility check
+   ══════════════════════════════════════════════ */
+if (!navigator.bluetooth) {
+  $("unsupported").classList.add("show");
+}
+
+/* ══════════════════════════════════════════════
+   Camera (rear, Android Chrome)
+   ══════════════════════════════════════════════ */
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    cameraStream = stream;
+    $("cameraFeed").srcObject = stream;
+  } catch (e) {
+    console.error("Camera error:", e);
+    alert("Camera access is required.\nGrant permission and reload the page.");
+  }
+}
+
+/* ══════════════════════════════════════════════
+   Web Bluetooth — connect to ESP32 BLE
+   ══════════════════════════════════════════════ */
+async function connectBLE() {
+  if (!navigator.bluetooth) {
+    alert("Web Bluetooth is not supported.\nUse Chrome on Android.");
+    return;
+  }
+
+  $("btnBleConnect").disabled = true;
+  $("btnBleConnect").textContent = "Scanning…";
+
+  try {
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [BLE_SERVICE_UUID] }],
+      // Alternatively, accept any device:
+      // acceptAllDevices: true,
+      // optionalServices: [BLE_SERVICE_UUID],
+    });
+
+    bleDevice.addEventListener("gattserverdisconnected", onBleDisconnect);
+
+    $("bleStatus").textContent = "🔄 Connecting to " + (bleDevice.name || "device") + "…";
+
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(BLE_SERVICE_UUID);
+    bleCharacteristic = await service.getCharacteristic(BLE_CHARACTERISTIC_UUID);
+
+    // Subscribe to notifications (ESP32 sends telemetry at 1 Hz)
+    await bleCharacteristic.startNotifications();
+    bleCharacteristic.addEventListener("characteristicvaluechanged", onBleData);
+
+    // Update UI
+    $("dotBle").className = "dot ok";
+    $("bleStatus").textContent = "✅ " + (bleDevice.name || "ESP32") + " connected";
+    $("btnBleConnect").style.display = "none";
+    $("btnBleDisconnect").style.display = "";
+
+  } catch (e) {
+    console.error("BLE error:", e);
+    $("dotBle").className = "dot err";
+    if (e.name === "NotFoundError") {
+      $("bleStatus").textContent = "❌ No device selected";
+    } else {
+      $("bleStatus").textContent = "❌ " + e.message;
+    }
+    $("btnBleConnect").disabled = false;
+    $("btnBleConnect").textContent = "Connect Robot";
+  }
+}
+
+function onBleData(event) {
+  // ESP32 sends a UTF-8 JSON string: {"tilt": 12.3, "charging": false}
+  const decoder = new TextDecoder("utf-8");
+  const raw = decoder.decode(event.target.value);
+
+  try {
+    const data = JSON.parse(raw);
+    const tilt = parseFloat(data.tilt) || 0;
+    const charging = !!data.charging;
+
+    lastBleTelemetry = Date.now();
+
+    // Update local display immediately
+    $("tiltVal").textContent = tilt.toFixed(1) + "°";
+    const pct = Math.min(Math.max((tilt + 45) / 90, 0), 1);
+    $("tiltFill").style.left = (pct * 100 - 1) + "%";
+    $("tiltFill").style.width = "4px";
+    $("tiltFill").style.background = Math.abs(tilt) > 15 ? "var(--red)" : "var(--green)";
+
+    $("chargeVal").textContent = charging ? "⚡ Yes" : "🔌 No";
+    $("chargeVal").style.color = charging ? "var(--green)" : "var(--text)";
+
+    $("connWarn").classList.remove("show");
+
+    // Forward telemetry to backend via WebSocket
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "telemetry", tilt: tilt, charging: charging }));
+    }
+
+  } catch (e) {
+    console.warn("BLE parse error:", e, raw);
+  }
+}
+
+function onBleDisconnect() {
+  $("dotBle").className = "dot err";
+  $("bleStatus").textContent = "❌ Disconnected";
+  $("btnBleConnect").style.display = "";
+  $("btnBleConnect").disabled = false;
+  $("btnBleConnect").textContent = "Reconnect";
+  $("btnBleDisconnect").style.display = "none";
+  bleCharacteristic = null;
+}
+
+function disconnectBLE() {
+  if (bleDevice && bleDevice.gatt.connected) {
+    bleDevice.gatt.disconnect();
+  }
+}
+
+// Watchdog: check for BLE data gaps > 2 s
+setInterval(() => {
+  if (lastBleTelemetry > 0 && (Date.now() - lastBleTelemetry) > 2000) {
+    $("connWarn").classList.add("show");
+    $("dotBle").className = "dot warn";
+  }
+}, 500);
+
+/* ══════════════════════════════════════════════
+   WebSocket — connect to backend server
+   ══════════════════════════════════════════════ */
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.binaryType = "arraybuffer";
+
+  ws.onopen = () => {
+    $("dotWs").className = "dot ok";
+  };
+
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      const d = JSON.parse(ev.data);
+      if (d.type === "status") updateStatusUI(d);
+    }
+  };
+
+  ws.onclose = () => {
+    $("dotWs").className = "dot err";
+    setTimeout(connectWS, 3000);
+  };
+
+  ws.onerror = () => {
+    $("dotWs").className = "dot err";
+  };
+}
+
+function updateStatusUI(d) {
+  // ArUco-derived data from backend
+  $("tagDist").textContent  = "Dist: " + d.distance_traveled.toFixed(2) + " m";
+  $("tagState").textContent = "State: " + d.motion_state;
+  $("tagDir").textContent   = "Dir: " + d.direction;
+
+  // Connection warning from backend side
+  if (d.connection_warning) {
+    $("connWarn").classList.add("show");
+  }
+}
+
+/* ══════════════════════════════════════════════
+   Timer
+   ══════════════════════════════════════════════ */
+function startTimer() {
+  startTime = Date.now();
+  timerInterval = setInterval(() => {
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    $("timer").textContent =
+      String(Math.floor(s / 60)).padStart(2, "0") + ":" +
+      String(s % 60).padStart(2, "0");
+  }, 250);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+/* ══════════════════════════════════════════════
+   Frame capture → backend (5 fps JPEG)
+   ══════════════════════════════════════════════ */
+function startFrameSending() {
+  const canvas = $("captureCanvas");
+  const ctx = canvas.getContext("2d");
+  const video = $("cameraFeed");
+
+  frameInterval = setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      if (blob && ws && ws.readyState === WebSocket.OPEN) {
+        blob.arrayBuffer().then((buf) => ws.send(buf));
+      }
+    }, "image/jpeg", 0.7);
+  }, 200);
+}
+
+function stopFrameSending() {
+  clearInterval(frameInterval);
+  frameInterval = null;
+}
+
+/* ══════════════════════════════════════════════
+   MediaRecorder (.webm video)
+   ══════════════════════════════════════════════ */
+function startRecording() {
+  recordedChunks = [];
+  const mimeTypes = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  let mime = "";
+  for (const m of mimeTypes) {
+    if (MediaRecorder.isTypeSupported(m)) { mime = m; break; }
+  }
+  if (!mime) { console.warn("No supported video MIME"); return; }
+
+  mediaRecorder = new MediaRecorder(cameraStream, { mimeType: mime, videoBitsPerSecond: 1_000_000 });
+  mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+  mediaRecorder.start(1000);
+}
+
+function stopRecording() {
+  return new Promise((resolve) => {
+    if (!mediaRecorder || mediaRecorder.state === "inactive") {
+      resolve(new Blob(recordedChunks, { type: "video/webm" }));
+      return;
+    }
+    mediaRecorder.onstop = () => resolve(new Blob(recordedChunks, { type: "video/webm" }));
+    mediaRecorder.stop();
+  });
+}
+
+/* ══════════════════════════════════════════════
+   Start / End Test
+   ══════════════════════════════════════════════ */
+async function startTest() {
+  try { navigator.vibrate?.(50); } catch {}
+  const task = $("taskSelect").value;
+
+  $("resultBanner").className = "result-banner";
+
+  const resp = await fetch("/api/start_test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ task })
+  });
+  const data = await resp.json();
+  testId = data.test_id;
+
+  $("btnStart").disabled = true;
+  $("btnStop").disabled = false;
+  $("taskSelect").disabled = true;
+
+  startTimer();
+  startRecording();
+  startFrameSending();
+}
+
+async function endTest() {
+  try { navigator.vibrate?.(80); } catch {}
+
+  stopFrameSending();
+  stopTimer();
+
+  $("btnStop").disabled = true;
+  $("btnStop").textContent = "⏳ Saving…";
+
+  const videoBlob = await stopRecording();
+
+  const fd = new FormData();
+  fd.append("test_id", testId);
+  fd.append("medication_box_ok", $("medBox").checked ? "true" : "false");
+  fd.append("video", videoBlob, "test.webm");
+
+  try {
+    const resp = await fetch("/api/end_test", { method: "POST", body: fd });
+    const data = await resp.json();
+    showResult(data);
+  } catch (e) {
+    console.error("End test error:", e);
+    alert("Failed to save test. Check server connection.");
+  }
+
+  $("btnStart").disabled = false;
+  $("btnStop").disabled = true;
+  $("btnStop").textContent = "⏹ End Test";
+  $("taskSelect").disabled = false;
+  testId = null;
+}
+
+function showResult(data) {
+  const banner = $("resultBanner");
+  const isPass = data.result === "Pass";
+  banner.className = "result-banner show " + (isPass ? "pass" : "fail");
+  banner.querySelector(".msg").textContent = (isPass ? "✅ PASS" : "❌ FAIL") + " — " + data.task;
+  banner.querySelector(".detail").textContent =
+    `Duration: ${data.duration.toFixed(1)}s · Distance: ${data.distance.toFixed(2)}m · ${data.reason}`;
+  try { navigator.vibrate?.(isPass ? [100, 50, 100] : [300]); } catch {}
+}
+
+/* ══════════════════════════════════════════════
+   Task dropdown → medication checkbox
+   ══════════════════════════════════════════════ */
+$("taskSelect").addEventListener("change", () => {
+  $("medCheck").classList.toggle("show", $("taskSelect").value === "Integrated Task");
+});
+
+/* ══════════════════════════════════════════════
+   Reports
+   ══════════════════════════════════════════════ */
+async function openReports() {
+  $("reportsPanel").classList.add("open");
+  try {
+    const resp = await fetch("/api/reports");
+    const rows = await resp.json();
+    renderReports(rows);
+  } catch {
+    $("reportList").innerHTML = '<div class="no-reports">Failed to load reports.</div>';
+  }
+}
+
+function closeReports() { $("reportsPanel").classList.remove("open"); }
+
+function renderReports(rows) {
+  if (!rows.length) {
+    $("reportList").innerHTML = '<div class="no-reports">No tests recorded yet.</div>';
+    return;
+  }
+  $("reportList").innerHTML = rows.map((r) => {
+    const cls = r.result === "Pass" ? "pass" : "fail";
+    const date = r.start_time ? new Date(r.start_time).toLocaleString() : "—";
+    return `
+      <div class="report-item" onclick="this.classList.toggle('expanded')">
+        <div class="ri-top">
+          <span class="ri-task">${esc(r.task)}</span>
+          <span class="ri-result ${cls}">${r.result || "—"}</span>
+        </div>
+        <div class="ri-meta">${date} · ${(r.duration ?? 0).toFixed(1)}s · ${(r.distance ?? 0).toFixed(2)}m</div>
+        <div class="ri-detail">
+          <p>Tilt: ${(r.final_tilt ?? 0).toFixed(1)}° · Charging: ${r.charging_detected ? "Yes" : "No"}</p>
+          <p>Med box OK: ${r.medication_box_ok ? "Yes" : "No"}</p>
+          <p>Video hash: <code style="font-size:11px;word-break:break-all">${esc(r.video_hash || "—")}</code></p>
+          ${r.video_path ? `<p><a href="/api/reports/${r.id}/video" target="_blank">▶ Watch Video</a></p>` : ""}
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = s ?? "";
+  return d.innerHTML;
+}
+
+/* ══════════════════════════════════════════════
+   Boot
+   ══════════════════════════════════════════════ */
+initCamera();
+connectWS();
+</script>
 </body>
 </html>
