@@ -20,20 +20,85 @@ export function worldToCanvasPx(mx, my, w, h) {
   };
 }
 
+let _syncLayoutFn = () => {};
+
+export function syncArenaCanvasLayout() {
+  _syncLayoutFn();
+}
+
 export function startArenaRenderer(callbacks = {}) {
+  const stage = document.getElementById('arena-stage');
   const canvas = document.getElementById('arena-canvas');
   const video = document.getElementById('webcam-video');
   const procCanvas = document.getElementById('vision-proc-canvas');
   if (!canvas) return;
 
   const ctx = canvas.getContext('2d');
+  let lastVideoW = 0;
+  let lastVideoH = 0;
+  let lastCamActive = false;
 
   function resizeCanvas() {
-    if (!canvas.parentElement) return;
-    canvas.width = canvas.parentElement.clientWidth || 640;
-    canvas.height = canvas.parentElement.clientHeight || 360;
+    const parent = stage || canvas.parentElement;
+    if (!parent) return;
+    const stageWidth = parent.clientWidth || 640;
+
+    const hasLiveVideo = AppState.cameraActive && video && video.videoWidth > 0 && video.videoHeight > 0;
+    let ratio;
+
+    if (hasLiveVideo) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      ratio = vw / vh;
+
+      // Keep offscreen vision buffer matched to true video aspect ratio (longest edge = 360px)
+      if (procCanvas) {
+        const maxProcEdge = 360;
+        const targetPW = vw >= vh ? maxProcEdge : Math.max(120, Math.round(maxProcEdge * ratio));
+        const targetPH = vh > vw ? maxProcEdge : Math.max(120, Math.round(maxProcEdge / ratio));
+        if (procCanvas.width !== targetPW || procCanvas.height !== targetPH) {
+          procCanvas.width = targetPW;
+          procCanvas.height = targetPH;
+        }
+      }
+      lastVideoW = vw;
+      lastVideoH = vh;
+    } else {
+      // Simulator fallback: comfortable 4:3 on portrait mobile, 16:9 on landscape/desktop
+      const isPortraitPhone = window.innerHeight > window.innerWidth && stageWidth < 520;
+      ratio = isPortraitPhone ? 4 / 3 : 16 / 9;
+      lastVideoW = 0;
+      lastVideoH = 0;
+    }
+
+    lastCamActive = AppState.cameraActive;
+
+    // Fit exact aspect ratio within stage width and viewport max height (never stretch)
+    const maxHeight = Math.max(260, Math.floor(window.innerHeight * (hasLiveVideo ? 0.72 : 0.58)));
+    let dispW = stageWidth;
+    let dispH = Math.round(dispW / ratio);
+    if (dispH > maxHeight) {
+      dispH = maxHeight;
+      dispW = Math.round(dispH * ratio);
+    }
+    dispW = Math.max(160, dispW);
+    dispH = Math.max(160, dispH);
+
+    canvas.style.width = `${dispW}px`;
+    canvas.style.height = `${dispH}px`;
+    if (canvas.width !== dispW || canvas.height !== dispH) {
+      canvas.width = dispW;
+      canvas.height = dispH;
+    }
   }
+
+  _syncLayoutFn = resizeCanvas;
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 200));
+  if (video) {
+    video.addEventListener('loadedmetadata', resizeCanvas);
+    video.addEventListener('resize', resizeCanvas);
+  }
   resizeCanvas();
 
   let frameCount = 0;
@@ -41,6 +106,14 @@ export function startArenaRenderer(callbacks = {}) {
   let lastTrackTime = 0;
 
   function renderLoop(now) {
+    // Re-sync immediately if camera turns on/off or phone rotates stream dimensions
+    if (
+      AppState.cameraActive !== lastCamActive ||
+      (AppState.cameraActive && video && (video.videoWidth !== lastVideoW || video.videoHeight !== lastVideoH))
+    ) {
+      resizeCanvas();
+    }
+
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);

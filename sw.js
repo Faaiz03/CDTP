@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ytu-robot-eval-v2.0';
+const CACHE_NAME = 'ytu-robot-eval-v2.2';
 
 const LOCAL_ASSETS = [
   './',

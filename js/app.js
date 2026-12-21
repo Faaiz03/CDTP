@@ -27,7 +27,7 @@ import {
   updateQrCode,
   computePayloadHash
 } from './evaluator.js';
-import { startArenaRenderer } from './renderer.js';
+import { startArenaRenderer, syncArenaCanvasLayout } from './renderer.js';
 
 let tiltChart = null;
 let selectedRecordId = null;
@@ -172,7 +172,10 @@ function setupTabs() {
       const active = document.getElementById(targetTab);
       if (active) active.classList.remove('hidden');
 
-      if (targetTab === 'tab-dashboard' && tiltChart) tiltChart.resize();
+      if (targetTab === 'tab-dashboard') {
+        if (tiltChart) tiltChart.resize();
+        syncArenaCanvasLayout();
+      }
     });
   });
 }
@@ -712,14 +715,20 @@ function setupCameraStream() {
       return;
     }
     try {
+      const isPortrait = window.innerHeight > window.innerWidth;
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: {
+          facingMode: { ideal: facing },
+          width: { ideal: isPortrait ? 720 : 1280 },
+          height: { ideal: isPortrait ? 1280 : 720 }
+        },
         audio: false
       });
       AppState.cameraStream = stream;
       video.srcObject = stream;
       await video.play();
       AppState.cameraActive = true;
+      syncArenaCanvasLayout();
 
       btnCamLabel.textContent = 'Stop Camera';
       btnCam.className =
@@ -747,6 +756,7 @@ function setupCameraStream() {
     }
     if (video) video.srcObject = null;
     AppState.cameraActive = false;
+    syncArenaCanvasLayout();
     btnCamLabel.textContent = 'Start Camera';
     btnCam.className =
       'px-2.5 py-1 rounded bg-brand-600 hover:bg-brand-500 text-white font-medium transition-colors flex items-center gap-1';

@@ -6,7 +6,36 @@
 export const BLE_CONFIG = {
   SERVICE_UUID: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
   NOTIFY_CHAR_UUID: '6e400003-b5a3-f393-e0a9-e50e24dcca9e',
-  NAME_PREFIXES: ['BalancingRobot', 'YTU_Robot', 'ESP32']
+  // Known BLE serial/notify profiles checked in order (NUS, HM-10/JDY, ESP32 default BLE_notify, FFF0)
+  KNOWN_PROFILES: [
+    {
+      name: 'Nordic UART (NUS)',
+      service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      notifyChar: '6e400003-b5a3-f393-e0a9-e50e24dcca9e'
+    },
+    {
+      name: 'HM-10 / JDY Serial',
+      service: 0xffe0,
+      notifyChar: 0xffe1
+    },
+    {
+      name: 'ESP32 Arduino Default',
+      service: '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
+      notifyChar: 'beb5483e-36e1-4688-b7f5-ea07361b26a8'
+    },
+    {
+      name: 'Generic FFF0 Serial',
+      service: 0xfff0,
+      notifyChar: 0xfff1
+    }
+  ],
+  OPTIONAL_SERVICES: [
+    '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+    0xffe0,
+    '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
+    0xfff0,
+    'battery_service'
+  ]
 };
 
 export const ARUCO_IDS = {

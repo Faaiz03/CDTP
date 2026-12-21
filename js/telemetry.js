@@ -369,7 +369,44 @@ export function startSimulatorLoop() {
 }
 
 /**
- * Connect via Web Bluetooth (Nordic UART Service) with MTU packet reassembly.
+ * Find a notify/indicate BLE characteristic across known UART profiles
+ * (Nordic UART, HM-10/JDY, Arduino-ESP32 default, FFF0) or any exposed service.
+ */
+async function findNotifyCharacteristic(server) {
+  for (const profile of BLE_CONFIG.KNOWN_PROFILES) {
+    try {
+      const service = await server.getPrimaryService(profile.service);
+      try {
+        const ch = await service.getCharacteristic(profile.notifyChar);
+        if (ch.properties.notify || ch.properties.indicate) {
+          return { characteristic: ch, profileName: profile.name };
+        }
+      } catch (_) {
+        const chars = await service.getCharacteristics();
+        const fallback = chars.find((c) => c.properties.notify || c.properties.indicate);
+        if (fallback) return { characteristic: fallback, profileName: profile.name };
+      }
+    } catch (_) {
+      // Service not present on this device; try next profile
+    }
+  }
+
+  // Last resort: scan all accessible primary services for any notify characteristic
+  const services = await server.getPrimaryServices();
+  for (const service of services) {
+    const chars = await service.getCharacteristics();
+    const notifyChar = chars.find((c) => c.properties.notify || c.properties.indicate);
+    if (notifyChar) {
+      return { characteristic: notifyChar, profileName: `BLE (${service.uuid.slice(0, 8)})` };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Connect via Web Bluetooth — shows ALL nearby BLE devices regardless of name,
+ * and auto-detects Nordic UART, HM-10, or ESP32 notify characteristics.
  */
 export async function connectWebBluetooth(showToast) {
   if (!navigator.bluetooth) {
@@ -377,10 +414,10 @@ export async function connectWebBluetooth(showToast) {
     return false;
   }
   try {
-    showToast('Scanning for ESP32 Robot BLE Peripheral...', 'info');
+    showToast('Scanning for all nearby BLE devices...', 'info');
     const device = await navigator.bluetooth.requestDevice({
-      filters: BLE_CONFIG.NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
-      optionalServices: [BLE_CONFIG.SERVICE_UUID, 'battery_service']
+      acceptAllDevices: true,
+      optionalServices: BLE_CONFIG.OPTIONAL_SERVICES
     });
 
     device.addEventListener('gattserverdisconnected', () => {
@@ -388,8 +425,12 @@ export async function connectWebBluetooth(showToast) {
     });
 
     const server = await device.gatt.connect();
-    const service = await server.getPrimaryService(BLE_CONFIG.SERVICE_UUID);
-    const characteristic = await service.getCharacteristic(BLE_CONFIG.NOTIFY_CHAR_UUID);
+    const match = await findNotifyCharacteristic(server);
+    if (!match) {
+      throw new Error('No supported BLE notify service found on this device (expected NUS, HM-10 0xFFE0, or ESP32 BLE_notify).');
+    }
+
+    const { characteristic, profileName } = match;
 
     AppState.telemetry.bleDevice = device;
     AppState.telemetry.bleRxBuffer = '';
@@ -412,7 +453,7 @@ export async function connectWebBluetooth(showToast) {
     if (simLabel) simLabel.textContent = 'Sim: OFF (BLE)';
     const simPanel = document.getElementById('sim-controls-panel');
     if (simPanel) simPanel.classList.add('hidden');
-    showToast(`BLE Connected to ${device.name || 'Robot'}! Receiving 1 Hz telemetry.`, 'success');
+    showToast(`BLE Connected to ${device.name || 'Device'} via ${profileName}!`, 'success');
     return true;
   } catch (err) {
     showToast(`Bluetooth Error: ${err.message || 'Cancelled'}`, 'error');
